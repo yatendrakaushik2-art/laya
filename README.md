@@ -45,7 +45,7 @@ index.html            four pages + bottom tab bar
 css/style.css         walnut-and-brass theme, mobile first
 js/engine.js          audio engine (Web Audio, no files, no network)
 js/app.js             state, pages, drawing loop, wake lock, media session
-sw.js                 offline cache (bump VERSION on each release)
+sw.js                 network-first service worker; cache is only the offline fallback (bump VERSION on each release)
 manifest.webmanifest  installable app (Add to Home screen)
 icons/                app icons
 ```
@@ -82,3 +82,5 @@ GitHub Pages: **Settings → Pages → Build and deployment → Deploy from a br
 ## Changelog
 
 - **1.0.0** (11 Dec 2026): first release. Five modes, pattern builder, check-in bell, stop-after, brown noise, offline PWA.
+- **1.0.1** (11 Dec 2026): pendulum swings from its fixed hinge. A CSS `transform-origin` was stacking on the SVG `rotate(a 100 206)`, so the pivot applied twice and the rod slid sideways.
+- **1.0.2** (11 Dec 2026): updates reach the phone on their own. Service worker switched from cache-first to network-first, registered with `updateViaCache: 'none'`, and the page reloads once when a new version takes over.

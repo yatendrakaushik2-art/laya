@@ -410,7 +410,14 @@
 
   // ---------- offline ----------
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // updateViaCache:'none' makes the phone always check for a new sw.js.
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+    // When a new version takes over, reload once so the fix shows straight away.
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloaded || engine.playing) return;
+      reloaded = true; location.reload();
+    });
   }
 
   window.__laya = { engine, state: () => state, setMode, start, stop }; // for debugging and tests
