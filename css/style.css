@@ -40,7 +40,6 @@ h2 { font-family: var(--num); font-weight: 500; font-size: 24px; margin: 0 0 4px
 /* stage */
 .stage { position: relative; height: min(44vh, 330px); display: grid; place-items: center; outline: none; }
 #metronome { height: 100%; filter: drop-shadow(0 18px 24px rgba(0,0,0,.55)); }
-#pendulum { transform-origin: 100px 206px; }
 #lamp { transition: fill .08s; }
 
 .breath { position: absolute; inset: 0; display: grid; place-items: center; }
