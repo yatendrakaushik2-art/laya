@@ -26,6 +26,8 @@
     "else if(d.cmd==='stop'){clearInterval(id);id=null;}};";
 
   const BREATH_PEAK = 0.32;
+  // Segment sounds that are breath phases (one cue at the start, no beat grid).
+  const BREATH_SOUNDS = new Set(['in', 'topup', 'out', 'hold', 'rest']);
   const BREATH_XFADE = 0.3; // seconds of overlap between in and out swells
 
   function makeBrownNoise(ctx, seconds) {
@@ -98,6 +100,9 @@
     _ensureContext() {
       if (this.ctx) return;
       const AC = window.AudioContext || window.webkitAudioContext;
+      // iPhone: Web Audio defaults to the "ambient" session, which the silent
+      // switch mutes. 'playback' keeps Laya audible (iOS 17+, ignored elsewhere).
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
       const ctx = this.ctx = new AC({ latencyHint: 'interactive' });
       this.comp = ctx.createDynamicsCompressor();
       this.comp.threshold.value = -10;
@@ -141,8 +146,13 @@
     }
 
     /**
-     * start({ bpm, segments })
-     * segments: [{ sound: 'wood'|'click'|'soft'|'bell'|'in'|'out'|'rest', secs: number|Infinity }]
+     * start({ bpm, segments, leadIn?, checkinMin?, stopAfterMin? })
+     * segments: [{ sound: 'wood'|'click'|'soft'|'bell'|'in'|'topup'|'out'|'hold'|'rest',
+     *              secs: number|Infinity, label?, from?, to? }]
+     * Breath segments carry an optional label and ring scale (from -> to) that
+     * are passed straight through to the drawing loop. 'hold' rings a soft
+     * chime and then stays silent; 'rest' is plain silence.
+     * leadIn: seconds of soft count-in ticks before the first segment.
      */
     async start(opts) {
       this._ensureContext();
@@ -171,16 +181,26 @@
       this.noiseSrc.start();
       this.setNoise(this.noiseLevel);
 
-      const t0 = ctx.currentTime + 0.08;
+      const lead = Math.max(0, Math.round(opts.leadIn || 0));
+      const tStart = ctx.currentTime + 0.08;
+      this.events = [];
+      for (let i = 0; i < lead; i++) {
+        this._tick('soft', tStart + i, false);
+        this._push({ type: 'lead', t: tStart + i, dur: 1, n: lead - i });
+      }
+      const t0 = tStart + lead;
       this.t0 = t0;
       this.segIdx = 0;
       this.segStart = t0;
       this.segFired = false;
       this.nextBeat = t0;
       this.beatInSeg = 0;
-      this.events = [];
-      this.nextCheckin = this.checkinMin > 0 ? t0 + this.checkinMin * 60 : null;
-      this.stopAt = this.stopAfterMin > 0 ? t0 + this.stopAfterMin * 60 : null;
+      const checkin = opts.checkinMin != null ? opts.checkinMin : this.checkinMin;
+      const stopAfter = opts.stopAfterMin != null ? opts.stopAfterMin : this.stopAfterMin;
+      this.runCheckin = checkin;
+      this.runStopAfter = stopAfter;
+      this.nextCheckin = checkin > 0 ? t0 + checkin * 60 : null;
+      this.stopAt = stopAfter > 0 ? t0 + stopAfter * 60 : null;
       this.endBellBooked = false;
 
       this.playing = true;
@@ -228,11 +248,14 @@
         const seg = this.segs[this.segIdx];
         const segEnd = this.segStart + seg.secs;
 
-        if (seg.sound === 'in' || seg.sound === 'out' || seg.sound === 'rest') {
+        if (BREATH_SOUNDS.has(seg.sound)) {
           if (!this.segFired) {
             if (this.segStart > horizon) break;
-            if (seg.sound !== 'rest') this._breath(seg.sound, this.segStart, seg.secs);
-            this._push({ type: 'breath', dir: seg.sound, t: this.segStart, dur: seg.secs });
+            if (seg.sound === 'in' || seg.sound === 'out') this._breath(seg.sound, this.segStart, seg.secs, 1);
+            else if (seg.sound === 'topup') this._breath('in', this.segStart, seg.secs, 1.19);
+            else if (seg.sound === 'hold') this._holdCue(this.segStart);
+            this._push({ type: 'breath', dir: seg.sound, t: this.segStart, dur: seg.secs,
+                         label: seg.label, from: seg.from, to: seg.to });
             this.segFired = true;
           }
           if (segEnd > horizon) break;
@@ -259,7 +282,7 @@
              (!this.stopAt || this.nextCheckin < this.stopAt - 1)) {
         this._bell(this.nextCheckin, 0.45);
         this._push({ type: 'checkin', t: this.nextCheckin });
-        this.nextCheckin += this.checkinMin * 60;
+        this.nextCheckin += this.runCheckin * 60;
       }
 
       if (this.stopAt && !this.endBellBooked && this.stopAt <= horizon) {
@@ -356,10 +379,25 @@
       }
     }
 
-    _breath(dir, t, dur) {
+    _holdCue(t) {
+      // Hold: one soft, low chime, then stillness. Distinct from the breath swell.
+      const ctx = this.ctx;
+      for (const [f, amp] of [[392, 0.16], [588, 0.05]]) {
+        const o = ctx.createOscillator();
+        o.type = 'sine'; o.frequency.value = f;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(amp, t + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+        o.connect(g).connect(this.session);
+        o.start(t); o.stop(t + 1.3);
+      }
+    }
+
+    _breath(dir, t, dur, pitch) {
       // A warm swell: rises (and lifts in pitch) on "in", falls on "out".
       const ctx = this.ctx;
-      const lo = 196, hi = 233; // G3 -> A#3
+      const lo = 196 * pitch, hi = 233 * pitch; // G3 -> A#3
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass'; lp.frequency.value = 900;
       const g = ctx.createGain();

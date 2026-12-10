@@ -2,7 +2,7 @@
    Network-first: when online the phone always gets the newest files from GitHub Pages,
    so an update shows on the next open with no extra steps. The cache is only a fallback
    for opening the app offline. Bump VERSION on every release. */
-const VERSION = 'laya-v1.0.2';
+const VERSION = 'laya-v1.1.0';
 const FILES = ['./', 'index.html', 'css/style.css', 'js/engine.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -19,6 +19,6 @@ self.addEventListener('fetch', (e) => {
         if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); }
         return res;
       })
-      .catch(() => caches.match(e.request))
+      .catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
 });

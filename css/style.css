@@ -107,4 +107,21 @@ input[type=range] { width: 100%; accent-color: var(--brass); height: 28px; }
 .tabs svg { width: 22px; height: 22px; fill: none; }
 .tabs button.on { color: var(--brass); }
 
+/* breath panel */
+.breath-panel { margin-top: 14px; }
+.breath-panel[hidden], .phase[hidden], [hidden] { display: none !important; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 4px 0 10px; }
+.chips button { border: 1px solid var(--line); background: var(--bg2); padding: 7px 11px; border-radius: 999px; font-size: 13px; color: var(--mute); }
+.chips button.on { background: var(--brass); color: #1a140d; border-color: var(--brass); font-weight: 600; }
+.chips.small button { padding: 6px 10px; font-size: 12.5px; }
+.phases { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px 12px; }
+.phase { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.phase:last-child { border-bottom: none; }
+.phase .pname { flex: 1; font-size: 15px; }
+.phase .pval { font-family: var(--num); font-size: 19px; min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.phase.off .pval, .phase.off .pname { color: var(--mute); }
+.ring.hold { border-color: rgba(143,191,138,.75); background: radial-gradient(circle at 50% 45%, rgba(143,191,138,.22), rgba(143,191,138,.05) 65%, transparent 70%); }
+.safety { color: var(--amber); font-size: 12.5px; text-align: center; margin: 6px 0 0; }
+@media (prefers-reduced-motion: reduce) { .page { animation: none; } }
+
 @media (min-height: 800px) { .stage { height: 360px; } }

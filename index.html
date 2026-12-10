@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="css/style.css?v=1.0.2">
+  <link rel="stylesheet" href="css/style.css?v=1.1.0">
 </head>
 <body>
   <main id="app">
@@ -59,7 +59,7 @@
         </div>
       </div>
 
-      <div class="tempo">
+      <div class="tempo" id="tempo-row">
         <button class="step" id="tempo-down" aria-label="Slower">−</button>
         <div class="tempo-read">
           <output id="tempo-value">60</output>
@@ -73,6 +73,14 @@
       </button>
 
       <p class="status" id="status">Tap to start</p>
+      <div class="breath-panel" id="breath-panel" hidden>
+        <nav class="chips" id="breath-presets" aria-label="Breathing pattern"></nav>
+        <div class="phases" id="breath-phases"></div>
+        <p class="hint center" id="breath-cycle"></p>
+        <div class="chips small" id="breath-minutes" aria-label="Session length"></div>
+        <p class="safety">Stop if you feel dizzy or tingly. Don't practise holds while driving or in water.</p>
+      </div>
+
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </section>
 
@@ -143,19 +151,15 @@
       </div>
 
       <div class="card">
-        <span class="lbl">Calm breathing ratio (in : out)</span>
-        <div class="seg" data-key="breathRatio">
-          <button data-v="0.5">Equal 5:5</button><button data-v="0.4">Longer out 4:6</button>
-        </div>
-      </div>
-
-      <div class="card">
         <label class="toggle"><input type="checkbox" id="keep-awake"> Keep screen on while playing</label>
-        <label class="toggle"><input type="checkbox" id="vibrate"> Vibrate on check-in</label>
+        <label class="toggle"><input type="checkbox" id="visual-only"> Visual only (no sound)</label>
+        <label class="toggle needs-vibrate"><input type="checkbox" id="vibrate"> Vibrate on check-in</label>
+        <label class="toggle needs-vibrate"><input type="checkbox" id="vibrate-phase"> Vibrate at each breath phase</label>
+        <p class="sub needs-vibrate">Vibration works on Android only. iPhone browsers do not allow it.</p>
       </div>
 
       <button class="ghost" id="reset">Reset everything to defaults</button>
-      <p class="hint center">Laya v1.0 · works offline once opened</p>
+      <p class="hint center">Laya v1.1 · works offline once opened</p>
     </section>
 
     <!-- ============ GUIDE ============ -->
@@ -165,7 +169,7 @@
       <div class="card">
         <span class="lbl">Simple routine</span>
         <ul class="ticks">
-          <li>Calm for 2 to 3 minutes before you sit down to study.</li>
+          <li>Breathe for 2 to 3 minutes before you sit down to study, and again in breaks.</li>
           <li>Switch to Focus or Read. Keep the tick quiet, just above silence.</li>
           <li>Check-in bell every 10 minutes. When it rings, notice where your mind is and come back to the line you were on.</li>
           <li>If the tick starts to annoy you, slow it down or move to Deep.</li>
@@ -178,22 +182,27 @@
           <li><b>Focus</b> 60 bpm wood tick, a steady anchor for revision.</li>
           <li><b>Read</b> 40 bpm soft pulse, calmer for long reading.</li>
           <li><b>Deep</b> 50 bpm soft pulse over brown noise, masks household sound.</li>
-          <li><b>Calm</b> paced breathing at 6 breaths a minute. Breathe in as the tone rises, out as it falls.</li>
-          <li><b>My pattern</b> your own steps, for example 4 s wood then 3 s click, repeated.</li>
+          <li><b>Breathe</b> paced breathing with up to four phases: in, hold, out, hold. Pick a preset or set each phase from 0 to 20 s (0 = off). The ring grows on in, stays still on a hold, shrinks on out. A soft chime marks each hold. 3 s count-in, then it ends by itself after the minutes you pick.</li>
+          <li><b>My pattern</b> your own steps, for example 4 s wood then 3 s click, repeated. A Hold step gives a soft chime and then silence.</li>
         </ul>
       </div>
 
       <div class="card">
         <span class="lbl">What the evidence says</span>
         <ul class="evidence">
-          <li><em class="tag likely">Likely</em> Slow breathing near 6 a minute raises HRV and gives short-term calm. It is the core of HRV biofeedback.</li>
+          <li><em class="tag likely">Likely</em> Slow breathing under 10 a minute shifts autonomic markers such as HRV (Zaccaro 2018 review). Near 6 a minute (5-5 or 4-6) raises HRV more than box or 4-7-8 (Marchant 2025).</li>
+          <li><em class="tag likely">Likely</em> Breathwork modestly lowers self-reported stress, g = −0.35 across 12 RCTs, 785 adults (Fincham 2023).</li>
+          <li><em class="tag likely">Likely</em> Cyclic sighing (2 s in, 1 s top-up, long out) gave the biggest rise in positive affect in a 28-day RCT (Balban 2023). Anxiety fell similarly in all arms.</li>
+          <li><em class="tag unc">Uncertain</em> Box and 4-7-8 are popular but thinly supported. No breathing pattern has been shown to improve study attention itself. Use it to settle before or between blocks.</li>
+          <li><em class="tag likely">Likely</em> Background sound slightly impairs reading comprehension (Kämpfe 2011 meta-analysis). Keep ticks quiet and sparse, or use Visual only.</li>
+          <li><em class="tag likely">Likely</em> Fixed study breaks (e.g. 24/6 min) reduce fatigue and distraction but do not raise output (Biwer 2023).</li>
           <li><em class="tag likely">Likely</em> White or pink noise gives a small attention benefit in people with ADHD-type attention problems, and can distract people without them. Brown noise is less studied.</li>
           <li><em class="tag likely">Likely</em> Catching mind-wandering early and returning helps. The check-in bell works like the thought probes used in attention research.</li>
           <li><em class="tag unc">Uncertain</em> No trial shows that a ticking metronome itself improves study focus. Use it as a personal anchor and keep what works for you.</li>
           <li><em class="tag unc">Uncertain</em> There is no proven best tempo. 40 to 60 bpm is used here because it is slow and unhurried.</li>
           <li><em class="tag unc">Uncertain</em> Binaural beats show mixed results for sustained attention, so they are left out.</li>
         </ul>
-        <p class="sub">Sources: Nigg et al., JAACAP 2024 (noise meta-analysis); Lehrer and Gevirtz on resonance breathing; Appl Psychophysiol Biofeedback 2025 (6/min vs box vs 4-7-8); Seli et al., metronome response task; Psychol Res 2022 (binaural beats and sustained attention).</p>
+        <p class="sub">Sources: Nigg et al., JAACAP 2024 (noise meta-analysis); Lehrer and Gevirtz on resonance breathing; Appl Psychophysiol Biofeedback 2025 (6/min vs box vs 4-7-8); Seli et al., metronome response task; Psychol Res 2022 (binaural beats and sustained attention); Zaccaro, Front Hum Neurosci 2018; Fincham, Sci Rep 2023; Balban, Cell Rep Med 2023; Kämpfe, Psychol Music 2011; Biwer, Br J Educ Psychol 2023.</p>
       </div>
 
       <div class="card">
@@ -202,6 +211,7 @@
           <li>Add to home screen from the browser menu. It then opens like an app and works offline.</li>
           <li>Keep screen on is the most reliable way to keep the beat steady. With the screen off, Android may slow background apps.</li>
           <li>Tap the metronome or press space to start and stop.</li>
+          <li>iPhone: sound now plays even with the silent switch on (iOS 17+). With the screen locked iOS may pause web audio, so keep the screen on.</li>
         </ul>
       </div>
     </section>
@@ -215,7 +225,7 @@
     <button data-page="guide"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Guide</button>
   </nav>
 
-  <script src="js/engine.js"></script>
-  <script src="js/app.js?v=1.0.2"></script>
+  <script src="js/engine.js?v=1.1.0"></script>
+  <script src="js/app.js?v=1.1.0"></script>
 </body>
 </html>

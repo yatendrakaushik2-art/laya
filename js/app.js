@@ -13,23 +13,40 @@
     focus:  { name: 'Focus', kind: 'tick',    bpm: 60, sound: 'wood', noise: false, hint: 'Steady wood tick for revision' },
     read:   { name: 'Read',  kind: 'tick',    bpm: 40, sound: 'soft', noise: false, hint: 'Slow, gentle pulse for long reading' },
     deep:   { name: 'Deep',  kind: 'tick',    bpm: 50, sound: 'soft', noise: true,  hint: 'Soft pulse over brown noise' },
-    calm:   { name: 'Calm',  kind: 'breath',  hint: 'Breathe in as the tone rises, out as it falls' },
+    calm:   { name: 'Breathe', kind: 'breath', hint: 'Follow the ring. A soft chime marks each hold.' },
     custom: { name: 'My pattern', kind: 'pattern', hint: 'Your own steps, repeating' }
   };
 
   const SOUNDS = [
     ['wood', 'Wood tick'], ['click', 'Click'], ['soft', 'Soft pulse'], ['bell', 'Bell'],
-    ['in', 'Breathe in (rising tone)'], ['out', 'Breathe out (falling tone)'], ['rest', 'Silence']
+    ['in', 'Breathe in (rising tone)'], ['out', 'Breathe out (falling tone)'],
+    ['hold', 'Hold (soft chime, then still)'], ['rest', 'Silence']
+  ];
+
+  // Breathing presets: seconds for inhale, top-up inhale, hold full, exhale, hold empty.
+  // Evidence grade shown in the Guide. 0 = phase skipped.
+  const BREATH_PRESETS = {
+    box:      { name: 'Box 4-4-4-4',      in: 4,   topup: 0, holdIn: 4, out: 4,   holdOut: 4 },
+    b478:     { name: '4-7-8',            in: 4,   topup: 0, holdIn: 7, out: 8,   holdOut: 0 },
+    coherent: { name: 'Coherent 5-5',     in: 5,   topup: 0, holdIn: 0, out: 5,   holdOut: 0 },
+    coh55:    { name: 'Coherent 5.5-5.5', in: 5.5, topup: 0, holdIn: 0, out: 5.5, holdOut: 0 },
+    exhale:   { name: 'Long exhale 4-6',  in: 4,   topup: 0, holdIn: 0, out: 6,   holdOut: 0 },
+    sigh:     { name: 'Cyclic sigh',      in: 2,   topup: 1, holdIn: 0, out: 6,   holdOut: 0 }
+  };
+  const PHASES = [
+    ['in', 'Breathe in', 1], ['topup', 'Top-up in', 0], ['holdIn', 'Hold (full)', 0],
+    ['out', 'Breathe out', 1], ['holdOut', 'Hold (empty)', 0]
   ];
 
   const DEFAULTS = {
     mode: 'focus',
     bpm: { focus: 60, read: 40, deep: 50 },
-    breathRate: 6,
+    breath: { preset: 'coherent', in: 5, topup: 0, holdIn: 0, out: 5, holdOut: 0, minutes: 3 },
     custom: { bpm: 60, steps: [{ sound: 'wood', secs: 4 }, { sound: 'click', secs: 3 }] },
     settings: {
       volume: 0.7, tickSound: 'auto', accentEvery: 4, checkinMin: 10, stopAfterMin: 0,
-      noise: 0.5, noiseAll: false, breathRatio: 0.5, keepAwake: true, vibrate: true
+      noise: 0.5, noiseAll: false, keepAwake: true, vibrate: true,
+      visualOnly: false, vibratePhase: false
     }
   };
 
@@ -55,7 +72,7 @@
 
   function applyEngineSettings() {
     const s = state.settings;
-    engine.setVolume(s.volume);
+    engine.setVolume(s.visualOnly ? 0 : s.volume);
     engine.accentEvery = s.accentEvery;
     engine.checkinMin = s.checkinMin;
     engine.stopAfterMin = s.stopAfterMin;
@@ -64,16 +81,24 @@
     engine.setNoise(m.noise || s.noiseAll ? s.noise : 0);
   }
 
+  // Four-phase breathing: in, (top-up), hold full, out, hold empty. A phase set to 0 is skipped.
+  // The ring grows on in, stays still on holds and shrinks on out.
   function breathSegments() {
-    const period = 60 / state.breathRate;
-    const inn = period * state.settings.breathRatio;
-    return [{ sound: 'in', secs: inn }, { sound: 'out', secs: period - inn }];
+    const b = state.breath, segs = [];
+    const inTo = b.topup > 0 ? 0.9 : 1;
+    segs.push({ sound: 'in', secs: b.in, label: 'Breathe in', from: 0.55, to: inTo });
+    if (b.topup > 0) segs.push({ sound: 'topup', secs: b.topup, label: 'Top-up in', from: inTo, to: 1 });
+    if (b.holdIn > 0) segs.push({ sound: 'hold', secs: b.holdIn, label: 'Hold', from: 1, to: 1 });
+    segs.push({ sound: 'out', secs: b.out, label: 'Breathe out', from: 1, to: 0.55 });
+    if (b.holdOut > 0) segs.push({ sound: 'hold', secs: b.holdOut, label: 'Hold', from: 0.55, to: 0.55 });
+    return segs;
   }
+  const cycleSecs = () => { const b = state.breath; return b.in + b.topup + b.holdIn + b.out + b.holdOut; };
 
   function currentPlan() {
     const m = MODES[state.mode];
     if (m.kind === 'tick') return { bpm: state.bpm[state.mode], segments: [{ sound: 'tick', secs: Infinity }] };
-    if (m.kind === 'breath') return { bpm: 60, segments: breathSegments() };
+    if (m.kind === 'breath') return { bpm: 60, segments: breathSegments(), leadIn: 3, checkinMin: 0, stopAfterMin: state.breath.minutes };
     const steps = state.custom.steps.length ? state.custom.steps : DEFAULTS.custom.steps;
     return { bpm: state.custom.bpm, segments: steps.map((s) => ({ sound: s.sound, secs: s.secs })) };
   }
@@ -130,7 +155,7 @@
 
   function tempoText() {
     const m = MODES[state.mode];
-    if (m.kind === 'breath') return state.breathRate + ' breaths/min';
+    if (m.kind === 'breath') return breathName();
     return (m.kind === 'pattern' ? state.custom.bpm : state.bpm[state.mode]) + ' bpm';
   }
 
@@ -141,9 +166,10 @@
     const breath = m.kind === 'breath';
     $('metronome').style.display = breath ? 'none' : '';
     $('breath').hidden = !breath;
+    $('breath-panel').hidden = !breath;
+    $('tempo-row').hidden = breath;
     if (breath) {
-      $('tempo-value').textContent = formatRate(state.breathRate);
-      $('tempo-unit').textContent = 'breaths / min';
+      renderBreathPanel();
     } else {
       const bpm = m.kind === 'pattern' ? state.custom.bpm : state.bpm[state.mode];
       $('tempo-value').textContent = bpm;
@@ -166,8 +192,7 @@
   function changeTempo(dir) {
     const m = MODES[state.mode];
     if (m.kind === 'breath') {
-      state.breathRate = clamp(Math.round((state.breathRate + dir * 0.5) * 2) / 2, 4, 8);
-      if (engine.playing) engine.setSegments(breathSegments());
+      return; // breathing is set phase by phase in the breath panel
     } else if (m.kind === 'pattern') {
       state.custom.bpm = clamp(state.custom.bpm + dir, 20, 208);
       engine.setTempo(state.custom.bpm);
@@ -233,7 +258,8 @@
 
   // ---------- drawing loop ----------
   const pend = $('pendulum'), lamp = $('lamp'), ring = $('ring');
-  let restAngle = 0, lastChecked = -1;
+  let restAngle = 0, lastChecked = -1, ringScale = 0.55, lastBreathT = -1;
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const AMP = 26;
 
   function frame() {
@@ -242,35 +268,54 @@
       restAngle *= 0.88;
       pend.setAttribute('transform', `rotate(${restAngle.toFixed(2)} 100 206)`);
       lamp.setAttribute('fill', '#3a2a1c');
-      ring.style.transform = 'scale(.55)';
+      ring.style.transform = 'scale(.55)'; ringScale = 0.55; lastBreathT = -1;
       if (MODES[state.mode].kind === 'breath') { $('breath-word').textContent = 'Ready'; $('breath-count').textContent = ''; }
       return;
     }
     const now = engine.now();
-    let beat = null, breath = null;
+    let beat = null, breath = null, lead = null;
     for (const ev of engine.events) {
       if (ev.t > now) break;
       if (ev.type === 'beat') beat = ev;
       else if (ev.type === 'breath') breath = ev;
+      else if (ev.type === 'lead') lead = ev;
       else if ((ev.type === 'checkin' || ev.type === 'end') && ev.t > lastChecked) { lastChecked = ev.t; notify(ev.type); }
     }
 
     if (beat) {
       const phase = Math.min(1, (now - beat.t) / beat.dur);
-      const a = beat.side * AMP * Math.cos(Math.PI * phase);
+      const a = reduceMotion ? 0 : beat.side * AMP * Math.cos(Math.PI * phase);
       restAngle = a;
       pend.setAttribute('transform', `rotate(${a.toFixed(2)} 100 206)`);
       const glow = Math.max(0, 1 - (now - beat.t) / 0.15);
       lamp.setAttribute('fill', glow > 0 ? (beat.accent ? '#ffd98a' : `rgba(230,199,125,${0.35 + glow * 0.6})`) : '#3a2a1c');
     }
 
+    if (!breath && lead && MODES[state.mode].kind === 'breath') {
+      $('breath-word').textContent = 'Get ready';
+      $('breath-count').textContent = lead.n;
+      ring.classList.remove('hold');
+    }
     if (breath) {
+      if (breath.t !== lastBreathT) {
+        // New phase: remember where the ring starts, buzz on Android if asked.
+        lastBreathT = breath.t;
+        breath.start = breath.from != null ? breath.from : ringScale;
+        if (state.settings.vibratePhase && navigator.vibrate && MODES[state.mode].kind === 'breath') {
+          try { navigator.vibrate(breath.dir === 'hold' ? [30, 70, 30] : breath.dir === 'out' ? 110 : 60); } catch (e) {}
+        }
+      }
       const p = Math.min(1, (now - breath.t) / breath.dur);
       const ease = 0.5 - 0.5 * Math.cos(Math.PI * p);
-      const s = breath.dir === 'in' ? 0.55 + 0.45 * ease : breath.dir === 'out' ? 1 - 0.45 * ease : 0.55;
-      ring.style.transform = `scale(${s.toFixed(3)})`;
+      const from = breath.start;
+      const to = breath.to != null ? breath.to
+        : breath.dir === 'in' || breath.dir === 'topup' ? 1 : breath.dir === 'out' ? 0.55 : from;
+      ringScale = from + (to - from) * ease;
+      ring.style.transform = `scale(${ringScale.toFixed(3)})`;
+      ring.classList.toggle('hold', breath.dir === 'hold' || breath.dir === 'rest');
       if (MODES[state.mode].kind === 'breath') {
-        $('breath-word').textContent = breath.dir === 'in' ? 'Breathe in' : breath.dir === 'out' ? 'Breathe out' : 'Hold';
+        $('breath-word').textContent = breath.label ||
+          (breath.dir === 'in' ? 'Breathe in' : breath.dir === 'out' ? 'Breathe out' : 'Hold');
         $('breath-count').textContent = Math.max(1, Math.ceil(breath.dur - (now - breath.t)));
       }
     }
@@ -280,12 +325,12 @@
       frame.t = performance.now();
       const el = engine.elapsed();
       let txt = fmt(el);
-      const s = state.settings;
-      if (s.checkinMin > 0) {
-        const left = s.checkinMin * 60 - (el % (s.checkinMin * 60));
+      const ci = engine.runCheckin, sa = engine.runStopAfter;
+      if (ci > 0) {
+        const left = ci * 60 - (el % (ci * 60));
         txt += ' · check-in in ' + fmt(left);
       }
-      if (s.stopAfterMin > 0) txt += ' · ends at ' + fmt(s.stopAfterMin * 60);
+      if (sa > 0) txt += ' · ends at ' + fmt(sa * 60);
       $('status').textContent = txt;
     }
   }
@@ -357,6 +402,8 @@
     $('noise-all').checked = s.noiseAll;
     $('keep-awake').checked = s.keepAwake;
     $('vibrate').checked = s.vibrate;
+    $('visual-only').checked = s.visualOnly;
+    $('vibrate-phase').checked = s.vibratePhase;
     document.querySelectorAll('.seg').forEach((seg) => {
       const key = seg.dataset.key;
       seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', String(s[key]) === b.dataset.v));
@@ -371,12 +418,15 @@
       save(); renderSettings();
       if (engine.playing) {
         if (key === 'checkinMin' || key === 'stopAfterMin') start(); // restart timers cleanly
-        else if (key === 'breathRatio' && MODES[state.mode].kind === 'breath') engine.setSegments(breathSegments());
         else applyEngineSettings();
       }
     });
   });
-  $('vol').addEventListener('input', (e) => { state.settings.volume = Number(e.target.value); engine.setVolume(state.settings.volume); save(); });
+  $('vol').addEventListener('input', (e) => { state.settings.volume = Number(e.target.value); applyEngineSettings(); save(); });
+  $('visual-only').addEventListener('change', (e) => { state.settings.visualOnly = e.target.checked; applyEngineSettings(); save(); });
+  $('vibrate-phase').addEventListener('change', (e) => { state.settings.vibratePhase = e.target.checked; save(); });
+  // Web pages cannot vibrate on iPhone (Safari has no Vibration API), so hide those switches there.
+  if (!('vibrate' in navigator)) document.querySelectorAll('.needs-vibrate').forEach((el) => { el.hidden = true; });
   $('noise').addEventListener('input', (e) => { state.settings.noise = Number(e.target.value); if (engine.playing) applyEngineSettings(); save(); });
   $('noise-all').addEventListener('change', (e) => { state.settings.noiseAll = e.target.checked; if (engine.playing) applyEngineSettings(); save(); });
   $('keep-awake').addEventListener('change', (e) => { state.settings.keepAwake = e.target.checked; e.target.checked && engine.playing ? requestWake() : releaseWake(); save(); });
@@ -395,6 +445,70 @@
     resetArmed = Date.now(); b.textContent = 'Tap again to confirm';
     setTimeout(() => { if (resetArmed) b.textContent = 'Reset everything to defaults'; }, 3000);
     return false;
+  }
+
+  // ---------- breath panel (Play page, Breathe mode) ----------
+  function breathName() {
+    const p = BREATH_PRESETS[state.breath.preset];
+    return p ? p.name : 'Custom ' + [state.breath.in, state.breath.holdIn, state.breath.out, state.breath.holdOut].map(fmtNum).join('-');
+  }
+  const fmtNum = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+  (function buildBreathPanel() {
+    const chips = $('breath-presets');
+    for (const id in BREATH_PRESETS) {
+      const b = document.createElement('button');
+      b.textContent = BREATH_PRESETS[id].name; b.dataset.p = id;
+      b.addEventListener('click', () => {
+        const pr = BREATH_PRESETS[id];
+        Object.assign(state.breath, { preset: id, in: pr.in, topup: pr.topup, holdIn: pr.holdIn, out: pr.out, holdOut: pr.holdOut });
+        commitBreath();
+      });
+      chips.appendChild(b);
+    }
+    const rows = $('breath-phases');
+    PHASES.forEach(([key, label, min]) => {
+      const row = document.createElement('div');
+      row.className = 'phase'; row.dataset.key = key;
+      const name = document.createElement('span'); name.className = 'pname'; name.textContent = label;
+      const down = btn('−', 'Shorter ' + label), up = btn('+', 'Longer ' + label);
+      const val = document.createElement('output'); val.className = 'pval';
+      const set = (d) => {
+        state.breath[key] = clamp(Math.round((state.breath[key] + d) * 2) / 2, min, 20);
+        state.breath.preset = 'custom';
+        commitBreath();
+      };
+      holdRepeat(down, () => set(-0.5));
+      holdRepeat(up, () => set(0.5));
+      row.append(name, down, val, up);
+      rows.appendChild(row);
+    });
+    const mins = $('breath-minutes');
+    [[0, 'Until stop'], [1, '1 min'], [2, '2'], [3, '3'], [5, '5'], [10, '10 min']].forEach(([v, t]) => {
+      const b = document.createElement('button'); b.textContent = t; b.dataset.v = v;
+      b.addEventListener('click', () => { state.breath.minutes = v; save(); renderBreathPanel(); if (engine.playing && MODES[state.mode].kind === 'breath') start(); });
+      mins.appendChild(b);
+    });
+  })();
+
+  function renderBreathPanel() {
+    const b = state.breath;
+    $('breath-presets').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.p === b.preset));
+    $('breath-phases').querySelectorAll('.phase').forEach((row) => {
+      const k = row.dataset.key, v = b[k];
+      row.querySelector('.pval').textContent = v > 0 ? fmtNum(v) + ' s' : 'Off';
+      row.classList.toggle('off', v === 0);
+      // Top-up is only for the cyclic sigh; keep it out of the way otherwise.
+      if (k === 'topup') row.hidden = v === 0 && b.preset !== 'sigh';
+    });
+    $('breath-minutes').querySelectorAll('button').forEach((x) => x.classList.toggle('on', Number(x.dataset.v) === b.minutes));
+    const c = cycleSecs();
+    $('breath-cycle').textContent = 'One breath: ' + fmtNum(c) + ' s · ' + fmtNum(Math.round((60 / c) * 100) / 100) + ' breaths/min';
+  }
+
+  function commitBreath() {
+    save(); renderBreathPanel();
+    if (engine.playing && MODES[state.mode].kind === 'breath') engine.setSegments(breathSegments());
   }
 
   // ---------- navigation ----------
