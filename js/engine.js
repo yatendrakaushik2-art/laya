@@ -14,7 +14,9 @@
  *    loop. The beat grid restarts at the start of each segment, so a
  *    segment that is not a whole number of beats simply ends early and
  *    never drifts.
- *  - All sounds are synthesised, so the app works offline and loads fast.
+ *  - Wood, click, soft, bell and breath sounds are synthesised. The other tick
+ *    sounds are real CC0 recordings in sounds/ (credits in README), decoded once
+ *    into AudioBuffers. Until a recording has loaded, the wood tick stands in.
  */
 (function () {
   'use strict';
@@ -77,6 +79,19 @@
     return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
   }
 
+  // Recorded tick sounds: [normal file, accent file]. With one file the accent
+  // is the same recording, a little louder and higher.
+  const SAMPLES = {
+    metro:     ['metro', 'metro-accent'],
+    woodblock: ['woodblock'],
+    tabla:     ['tabla', 'tabla-accent'],
+    snap:      ['snap'],
+    tap:       ['tap'],
+    tick:      ['tick'],
+    cowbell:   ['cowbell'],
+    smallbell: ['bell-real']
+  };
+
   class Engine {
     constructor() {
       this.ctx = null;
@@ -113,11 +128,54 @@
       this.master.connect(this.comp);
       this.noiseBuf = makeBrownNoise(ctx, 12);
       this.clickBuf = makeClickNoise(ctx);
+      this.samples = {};
+      this._loadSamples();
       this.worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })));
       this.worker.onmessage = () => this._schedule();
       this.keepAlive = new Audio(silentWavUrl());
       this.keepAlive.loop = true;
       this.keepAlive.volume = 0.01;
+    }
+
+    _loadSamples() {
+      const files = [...new Set(Object.values(SAMPLES).flat())];
+      this.samplesReady = Promise.all(files.map((name) =>
+        fetch('sounds/' + name + '.wav')
+          .then((r) => r.arrayBuffer())
+          .then((ab) => new Promise((ok, bad) => this.ctx.decodeAudioData(ab, ok, bad)))
+          .then((buf) => { this.samples[name] = buf; })
+          .catch(() => {})
+      ));
+    }
+
+    /** Play one tick of a sound when it is picked in Settings (not while playing). */
+    async preview(kind) {
+      if (this.playing || kind === 'auto') return;
+      this._ensureContext();
+      if (this.ctx.state !== 'running') await this.ctx.resume();
+      await this.samplesReady;
+      if (this.playing) return;
+      const bus = this.ctx.createGain();
+      bus.connect(this.master);
+      const keep = this.session;
+      this.session = bus;
+      this._tick(kind, this.ctx.currentTime + 0.03, false);
+      this.session = keep;
+    }
+
+    _sample(kind, t, accent) {
+      const files = SAMPLES[kind];
+      const name = accent && files[1] ? files[1] : files[0];
+      const buf = this.samples[name];
+      if (!buf) return false;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const g = this.ctx.createGain();
+      g.gain.value = accent && !files[1] ? 1.3 : 1;
+      if (accent && !files[1]) src.playbackRate.value = 1.06;
+      src.connect(g).connect(this.session);
+      src.start(t);
+      return true;
     }
 
     /** Current time as heard through the speaker (for drawing). */
@@ -147,7 +205,7 @@
 
     /**
      * start({ bpm, segments, leadIn?, checkinMin?, stopAfterMin? })
-     * segments: [{ sound: 'wood'|'click'|'soft'|'bell'|'in'|'topup'|'out'|'hold'|'rest',
+     * segments: [{ sound: 'wood'|'click'|'soft'|'bell'|<recorded name>|'in'|'topup'|'out'|'hold'|'rest',
      *              secs: number|Infinity, label?, from?, to? }]
      * Breath segments carry an optional label and ring scale (from -> to) that
      * are passed straight through to the drawing loop. 'hold' rings a soft
@@ -314,6 +372,10 @@
     // ---------- sounds ----------
 
     _tick(kind, t, accent) {
+      if (SAMPLES[kind]) {
+        if (this._sample(kind, t, accent)) return;
+        kind = 'wood';
+      }
       const ctx = this.ctx, out = this.session;
       const g = ctx.createGain();
       g.connect(out);

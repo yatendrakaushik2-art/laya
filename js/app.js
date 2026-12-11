@@ -19,6 +19,9 @@
 
   const SOUNDS = [
     ['wood', 'Wood tick'], ['click', 'Click'], ['soft', 'Soft pulse'], ['bell', 'Bell'],
+    ['metro', 'Metronome click (real)'], ['woodblock', 'Wood block (real)'], ['tabla', 'Tabla (real)'],
+    ['snap', 'Finger snap (real)'], ['tap', 'Soft tap (real)'], ['tick', 'Tiny tick (real)'],
+    ['cowbell', 'Cowbell (real)'], ['smallbell', 'Small bell (real)'],
     ['in', 'Breathe in (rising tone)'], ['out', 'Breathe out (falling tone)'],
     ['hold', 'Hold (soft chime, then still)'], ['rest', 'Silence']
   ];
@@ -416,6 +419,7 @@
       const v = b.dataset.v;
       state.settings[key] = isNaN(Number(v)) ? v : Number(v);
       save(); renderSettings();
+      if (key === 'tickSound') engine.preview(v === 'auto' ? (MODES[state.mode].sound || 'wood') : v);
       if (engine.playing) {
         if (key === 'checkinMin' || key === 'stopAfterMin') start(); // restart timers cleanly
         else applyEngineSettings();

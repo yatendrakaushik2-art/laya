@@ -24,7 +24,7 @@ Open it, pick a mode, press play. That is all.
 
 - **Play**: modes, metronome, tempo, start/stop. Tap the metronome or press space to start and stop. Hold − / + to change tempo quickly, or drag up and down on the number.
 - **Breathe panel** (Play page, Breathe mode): presets Box 4-4-4-4, 4-7-8, Coherent 5-5, Coherent 5.5-5.5, Long exhale 4-6, Cyclic sigh (2 in + 1 top-up, 6 out). Each phase (in, hold full, out, hold empty) is 0 to 20 s in 0.5 s steps; 0 skips it. Shows seconds per breath and breaths/min. 3 s count-in, session of 1 to 10 min or until stop.
-- **Pattern**: build a looping sequence of steps (sound + seconds). Sounds: wood, click, soft, bell, breathe in, breathe out, hold, silence.
+- **Pattern**: build a looping sequence of steps (sound + seconds). Sounds: wood, click, soft, bell, the real recordings below, breathe in, breathe out, hold, silence.
 - **Settings**: volume, tick sound, accent, check-in bell, stop-after, brown noise, keep screen on, visual only, vibration (Android only).
 - **Guide**: how to use it and what the evidence says.
 
@@ -65,7 +65,24 @@ icons/                app icons
 
 ### Sound
 
-All sounds are synthesised at runtime: wood (sine pair + filtered noise transient), click (triangle), soft pulse (low sine), bell (four inharmonic partials), breath swell (sine + fifth + octave through a low-pass). Brown noise is a 12 s generated loop, de-trended so the loop point has no click.
+Synthesised at runtime: wood (sine pair + filtered noise transient), click (triangle), soft pulse (low sine), bell (four inharmonic partials), breath swell (sine + fifth + octave through a low-pass). Brown noise is a 12 s generated loop, de-trended so the loop point has no click.
+
+Real recordings (in `sounds/`, mono 16-bit WAV, trimmed and loudness-matched, all CC0 / public domain, so no credit is legally required):
+
+| Setting | File | Source |
+|---|---|---|
+| Metronome | `metro.wav`, `metro-accent.wav` | Ardour's built-in click by Paul Davis, also used in MuseScore; samples public domain, packaged as a CC0 soundfont by mirabilos |
+| Wood block | `woodblock.wav` | Sonic Pi sample `elec_wood` (freesound user looppool, CC0) |
+| Tabla | `tabla.wav`, `tabla-accent.wav` | Sonic Pi samples `tabla_na_s`, `tabla_na` (freesound user dio_333, CC0) |
+| Snap | `snap.wav` | Sonic Pi `perc_snap` (freesound user SoundCollectah, CC0) |
+| Tap | `tap.wav` | Sonic Pi `tbd_perc_tap_1` (CC0) |
+| Tiny tick | `tick.wav` | Kenney Interface Sounds `tick_002` (kenney.nl, CC0) |
+| Cowbell | `cowbell.wav` | Sonic Pi `drum_cowbell` (freesound user Neotone, CC0) |
+| Small bell | `bell-real.wav` | Sonic Pi `perc_bell` (freesound user AlaskaRobotics, CC0), cut to 3 s with a fade |
+
+Sonic Pi sample list and licences: https://github.com/sonic-pi-net/sonic-pi/blob/main/etc/samples/README.md. Kenney pack: https://github.com/Calinou/kenney-interface-sounds.
+
+The recordings load once into AudioBuffers. If one has not loaded yet, the synthesised wood tick plays instead so the beat never drops. Picking a sound in Settings plays one tick as a preview.
 
 ### Breathing phases
 

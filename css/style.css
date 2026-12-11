@@ -72,6 +72,7 @@ h2 { font-family: var(--num); font-weight: 500; font-size: 24px; margin: 0 0 4px
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 10px 0; }
 .row-between { display: flex; align-items: center; justify-content: space-between; }
 .lbl { display: block; font-weight: 600; font-size: 15px; margin-bottom: 8px; }
+.lbl.sub { margin-top: 14px; font-size: 13px; font-weight: 500; color: var(--mute); }
 .sub { color: var(--mute); font-size: 13px; margin: -4px 0 10px; line-height: 1.45; }
 .seg { display: flex; flex-wrap: wrap; gap: 6px; }
 .seg button { flex: 1 1 auto; border: 1px solid var(--line); background: var(--bg2); border-radius: 10px; padding: 9px 8px; font-size: 13.5px; color: var(--mute); }
